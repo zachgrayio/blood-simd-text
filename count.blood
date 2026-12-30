@@ -1,0 +1,41 @@
+namespace simd_text
+
+/// Count non-overlapping UTF-8 literals. Use Blood's own search for long
+/// patterns, single bytes, and inputs too short to fill one vector.
+pub fn count(text: str, needle: str) -> u64 {
+    if needle.len() < 2 || needle.len() > 4 || text.len() < 32 + needle.len() - 1 {
+        return text.count(needle)
+    }
+    let candidates = text.len() - needle.len() + 1
+    let data: [u8] = text
+    let cursor = 0u64
+    let total = 0u64
+    let stride = needle.len()
+    let disjoint = std.bytes.find_byte(needle, 1, stride, needle.byte(0)) == stride
+    while cursor + 32 <= candidates {
+        let hits = std.simd.u8x32.load(data, cursor) == needle.byte(0)
+        for i in 1..stride {
+            hits = hits & (std.simd.u8x32.load(data, cursor + i) == needle.byte(i))
+        }
+        let bits = hits.bitmask().to_u64()
+        let next = cursor + 32
+        if disjoint {
+            total += bits.popcount()
+        } else {
+            // Choose earliest non-overlapping starts, carrying the exclusion
+            // past lane 31 into the next vector when necessary.
+            while bits != 0 {
+                let first = bits.trailing_zeros()
+                total += 1
+                next = std.num.max(next, cursor + first + stride)
+                bits &= std.u64.MAX << (first + stride)
+            }
+        }
+        cursor = next
+    }
+    while cursor < candidates {
+        if std.bytes.eq(data[cursor..cursor + stride], needle) { total += 1; cursor += stride }
+        else { cursor += 1 }
+    }
+    total
+}

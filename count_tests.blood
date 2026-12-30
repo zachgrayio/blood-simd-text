@@ -1,0 +1,35 @@
+namespace simd_text
+
+test "agrees with non-overlapping text count at every start lane" {
+    for offset in 0..66u64 {
+        let pad = ".".repeat(offset)
+        for pattern in ["", "x", "ab", "\x00e", "fn ", "let ", "bbb", "xyxy", "axyz", "aabb", "aba", "€", "界", "🙂", "longer"] {
+            for s in [pad.concat(pattern.repeat(37)), pad.concat("ababaa界aba🙂abba\x00e".repeat(8))] {
+                assert count(s, pattern) == s.count(pattern)
+            }
+        }
+    }
+}
+
+test "overlaps, seams and short tails" {
+    for n in 0..160u64 {
+        assert count("a".repeat(n), "aaaa") == n / 4
+        assert count("ab".repeat(n), "aba") == n / 2
+        assert count("ab".repeat(n), "abb") == 0
+    }
+}
+
+test "differential search across mixed candidate masks" {
+    let seed = 117u64
+    for n in 1..250u64 {
+        let data = std.bytes.Bytes.new()
+        for _ in 0..n {
+            seed = (seed * 48271) % 2147483647
+            data.push_byte(97 + (seed % 3).to_u8())
+        }
+        let text = data.to_str()?
+        for s in ["aac", "abc", "aaab", "baab", "caba", "caab", "acac", "abbc"] {
+            assert count(text,s) == text.count(s)
+        }
+    }
+}
